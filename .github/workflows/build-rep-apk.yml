@@ -3,6 +3,12 @@ name: Build Android APKs
 on:
   workflow_dispatch:
   workflow_call:
+    inputs:
+      require_signing:
+        description: Require signed APKs for a release build
+        type: boolean
+        required: false
+        default: false
   push:
     branches: [main, master]
 
@@ -32,6 +38,7 @@ jobs:
           gradle-version: "8.7"
 
       - name: Require release signing secrets
+        if: ${{ inputs.require_signing }}
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -63,7 +70,7 @@ jobs:
           gradle assembleRelease --stacktrace
           cp app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/server-unsigned.apk"
 
-      # Without the key secrets the apps are still compiled (to catch errors) but nothing is published.
+      # Ordinary CI builds unsigned APKs; the release workflow requires signing secrets.
       - name: Sign the APKs
         id: sign
         env:
@@ -72,8 +79,12 @@ jobs:
           KEYSTORE_ALIAS: ${{ secrets.ANDROID_KEYSTORE_ALIAS }}
         run: |
           if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASS" ]; then
-            echo "::error::ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD are required for Android release builds."
-            exit 1
+            if [ "${{ inputs.require_signing }}" = "true" ]; then
+              echo "::error::ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD are required for Android release builds."
+              exit 1
+            fi
+            echo "::warning::APKs compiled without signing; configure signing secrets to publish release APKs."
+            exit 0
           fi
           ALIAS="${KEYSTORE_ALIAS:-dukkan}"
           echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.p12"

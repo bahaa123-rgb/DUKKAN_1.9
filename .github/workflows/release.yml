@@ -19,6 +19,8 @@ jobs:
   android:
     needs: verify
     uses: ./.github/workflows/build-rep-apk.yml
+    with:
+      require_signing: true
     secrets: inherit
 
   publish:
