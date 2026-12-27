@@ -4,7 +4,7 @@
   "private": true,
   "description": "Capacitor Android APK wrapper for Dukkan ERP Field Sales Reps app",
   "scripts": {
-    "cap:add": "npx cap add android",
+    "cap:add": "node scripts/patch-capacitor-tar.mjs && npx cap add android",
     "cap:sync": "npx cap sync android",
     "cap:open": "npx cap open android"
   },
