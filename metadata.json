@@ -1,0 +1,6 @@
+{
+  "name": "Dukkan ERP",
+  "description": "Arabic ERP, POS, inventory, accounting, CRM, storefront, and restaurant management system (Dukkan ERP 1.9.0).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

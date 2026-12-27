@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#059669">
+  <title>متجر دكان — تصفح واطلب مباشرة</title>
+  <meta name="description" content="تصفح المنتجات والباقات واطلب مباشرة مع تتبع فوري لحالة الطلب والاستعلام عن نقاط الولاء.">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="ar_EG">
+  <meta property="og:title" content="متجر دكان الإلكتروني">
+  <meta property="og:description" content="تصفح المنتجات والباقات المخفضة واطلب مباشرة مع رابط تتبع حي.">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="متجر دكان الإلكتروني">
+  <meta name="twitter:description" content="طلب مباشر من المتجر مرتبط بالمخزون مع تتبع فوري ونقاط ولاء.">
+  <link rel="stylesheet" href="/fonts.css">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="stylesheet" href="/public-pages.css">
+  <script src="/saas-boot.js"></script>
+</head>
+<body>
+  <div class="wrap">
+    <nav class="mini-nav">
+      <a class="mini-brand" href="/store">
+        <span class="mini-logo" id="navLogo">د</span>
+        <span id="navBrand">متجري</span>
+      </a>
+      <div class="mini-links">
+        <a class="btn btn-outline btn-sm" href="/loyalty">نقاط الولاء</a>
+        <a class="btn btn-outline btn-sm" href="/track">تتبع طلب</a>
+      </div>
+    </nav>
+
+    <header class="store-hero">
+      <div class="store-hero-main">
+        <div class="store-hero-brand">
+          <img id="logo" alt="شعار المحل" referrerpolicy="no-referrer" style="display:none">
+          <span id="brand">متجري</span>
+        </div>
+        <h1 id="title">منتجاتنا</h1>
+        <p id="desc">تصفح المنتجات والباقات واطلب مباشرة مع رابط تتبع فوري</p>
+      </div>
+      <div class="store-hero-meta" id="heroMeta"></div>
+    </header>
+
+    <section class="store-controls">
+      <div class="search-box">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input class="input" id="q" type="search" placeholder="ابحث عن منتج أو قسم أو كود..." aria-label="بحث عن منتج">
+      </div>
+      <div class="cat-tabs" id="catTabs" role="tablist" aria-label="الأقسام"></div>
+    </section>
+
+    <section id="bundlesSection" style="display:none">
+      <h2 class="sec-title">باقات وعروض التوفير</h2>
+      <div class="bundles-grid" id="bundlesGrid"></div>
+    </section>
+
+    <section>
+      <h2 class="sec-title" id="prodSecTitle">كل المنتجات</h2>
+      <div id="status" class="notice">جاري تحميل المنتجات...</div>
+      <main class="products-grid" id="grid"></main>
+    </section>
+
+    <footer class="page-foot">
+      متجر إلكتروني مرتبط بمخزون <span id="bizfoot">دكان</span> · <a href="/track" style="color:var(--a-dark);font-weight:600">تتبع حالة طلبك</a> · <a href="/loyalty" style="color:var(--a-dark);font-weight:600">نقاط الولاء</a>
+    </footer>
+  </div>
+
+  <!-- Compact Sticky Cart Bar -->
+  <div class="cart-bar" id="cartbar" role="region" aria-label="سلة التسوق">
+    <div class="cart-bar-info">
+      <span id="cartcount">0 منتجات</span>
+      <strong class="num" id="carttotal">0</strong>
+    </div>
+    <button class="btn btn-primary" id="openCartBtn" type="button">عرض السلة وإتمام الطلب</button>
+  </div>
+
+  <!-- Slide-over / Mobile Bottom-Sheet Cart Drawer -->
+  <div class="backdrop" id="cartBackdrop" aria-hidden="true">
+    <aside class="drawer" role="dialog" aria-modal="true" aria-label="سلة التسوق">
+      <div class="drawer-head">
+        <h2>سلة التسوق</h2>
+        <button class="btn btn-outline btn-sm" id="closeCartBtn" type="button">إغلاق</button>
+      </div>
+      <div class="drawer-body">
+        <div id="cartItems" class="cart-list"></div>
+
+        <div class="field">
+          <label for="couponInput">كوبون خصم (اختياري)</label>
+          <div class="coupon-row">
+            <input class="input mono" id="couponInput" type="text" maxlength="32" placeholder="WELCOME10">
+            <button class="btn btn-soft" id="applyCouponBtn" type="button">تطبيق</button>
+          </div>
+          <div class="msg-inline" id="couponMsg"></div>
+        </div>
+
+        <div class="sum-rows" id="sumRows"></div>
+
+        <form id="orderForm" novalidate style="display:grid;gap:10px;padding-top:10px;border-top:1px solid var(--line)">
+          <strong style="font-size:15px">بيانات التوصيل والطلب</strong>
+          <div class="field">
+            <label for="custName">الاسم الكامل</label>
+            <input class="input" id="custName" type="text" required maxlength="100" placeholder="مثال: محمد علي">
+          </div>
+          <div class="field">
+            <label for="custPhone">رقم الهاتف / واتساب</label>
+            <input class="input" id="custPhone" type="tel" required maxlength="32" placeholder="01XXXXXXXXX">
+          </div>
+          <div class="field" id="zoneField" style="display:none">
+            <label for="custZone">منطقة التوصيل (لحساب الشحن والوقت)</label>
+            <select class="input" id="custZone"></select>
+            <div class="msg-inline" id="zoneHint"></div>
+          </div>
+          <div class="field">
+            <label for="custAddress">العنوان (اختياري للاستلام من المحل)</label>
+            <input class="input" id="custAddress" type="text" maxlength="240" placeholder="الحي، الشارع، رقم العقار">
+          </div>
+          <div class="field">
+            <label for="custPayMethod">طريقة الدفع</label>
+            <select class="input" id="custPayMethod">
+              <option value="cod">كاش عند الاستلام</option>
+              <option value="instapay">تحويل إنستاباي (InstaPay)</option>
+              <option value="wallet">محفظة إلكترونية (فودافون كاش وغيرها)</option>
+              <option value="card">بطاقة عند الاستلام</option>
+            </select>
+            <div class="msg-inline" id="payHintBox"></div>
+          </div>
+          <div class="field" id="payRefField" style="display:none">
+            <label for="custPayRef">رقم المرجع / آخر 4 أرقام من رقم التحويل</label>
+            <input class="input mono" id="custPayRef" type="text" maxlength="60" placeholder="مثال: 4829">
+          </div>
+          <div class="field">
+            <label for="custNote">ملاحظات للطلب (اختياري)</label>
+            <textarea class="textarea" id="custNote" maxlength="300" placeholder="وقت التوصيل المفضل أو أي تفاصيل..."></textarea>
+          </div>
+          <div class="msg-inline" id="orderMsg"></div>
+        </form>
+      </div>
+      <div class="drawer-foot">
+        <button class="btn btn-primary btn-full" id="submitOrderBtn" type="button">تأكيد الطلب مباشرة</button>
+        <a class="btn btn-soft btn-full" id="waOrderLink" href="#" target="_blank" rel="noopener noreferrer" style="display:none">إرسال الطلب عبر واتساب</a>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Order Confirmation Modal -->
+  <div class="modal-backdrop" id="confirmModal" role="dialog" aria-modal="true" aria-label="تم استلام الطلب">
+    <div class="modal-box">
+      <div class="ok-circle">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+      </div>
+      <h2 style="margin:0;font-size:21px">تم تسجيل طلبك بنجاح</h2>
+      <p style="margin:0;color:var(--muted);font-size:14px">رقم الطلب <strong class="num" id="confNo">—</strong> · كود التتبع <strong class="mono" id="confCode">—</strong></p>
+      <div id="confTotal" style="font-size:20px;font-weight:700;color:var(--a-dark)" class="num"></div>
+      <a class="btn btn-primary btn-full" id="confTrackLink" href="/track">متابعة حالة الطلب الآن</a>
+      <button class="btn btn-outline btn-full" id="copyTrackBtn" type="button">نسخ رابط التتبع</button>
+      <a class="btn btn-soft btn-full" id="confWaLink" href="#" target="_blank" rel="noopener noreferrer" style="display:none">تأكيد الطلب عبر واتساب أيضًا</a>
+      <div class="msg-inline ok" id="copyMsg" style="margin-top:-4px">تم نسخ رابط التتبع بنجاح.</div>
+      <button class="btn btn-outline btn-sm" id="closeConfirmBtn" type="button">العودة للتسوق</button>
+    </div>
+  </div>
+
+  <div class="store-toast" id="storeToast" role="status" aria-live="polite"></div>
+
+  <!-- Product Quick View Modal -->
+  <div class="modal-backdrop" id="quickViewModal" role="dialog" aria-modal="true" aria-label="عرض سريع للمنتج">
+    <div class="modal-box qv-box">
+      <div class="qv-head">
+        <span class="prod-cat" id="qvCat">منتج</span>
+        <button class="btn btn-outline btn-sm" id="qvCloseBtn" type="button">إغلاق</button>
+      </div>
+      <div class="qv-photo" id="qvPhoto"></div>
+      <div>
+        <h2 style="margin:0 0 6px;font-size:20px" id="qvName">—</h2>
+        <p style="margin:0;color:var(--muted);font-size:14px" id="qvDesc"></p>
+      </div>
+      <div class="qv-meta" id="qvMeta"></div>
+      <div class="qv-price-row">
+        <div class="qv-price num" id="qvPrice">0</div>
+        <div class="qty-ctrl">
+          <button class="qty-btn" type="button" id="qvDec" aria-label="إنقاص">−</button>
+          <strong class="num" style="min-width:24px;text-align:center" id="qvQty">1</strong>
+          <button class="qty-btn" type="button" id="qvInc" aria-label="زيادة">+</button>
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn btn-primary" style="flex:1" id="qvAddBtn" type="button">أضف للسلة</button>
+        <a class="btn btn-soft" id="qvWaLink" href="#" target="_blank" rel="noopener noreferrer" style="display:none">استفسار واتساب</a>
+      </div>
+    </div>
+  </div>
+
+  <script src="/store.js"></script>
+</body>
+</html>
