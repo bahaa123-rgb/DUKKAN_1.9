@@ -14,5 +14,10 @@
   },
   "devDependencies": {
     "@capacitor/cli": "^6.1.2"
+  },
+  "overrides": {
+    "glob": "^14.0.9",
+    "minimatch": "^11.0.28",
+    "tar": "^8.2.2"
   }
 }

@@ -13,8 +13,13 @@
     "dist:win": "npm run make-ico && npm run fetch-node && electron-builder --win nsis --x64"
   },
   "devDependencies": {
-    "electron": "^35.2.0",
-    "electron-builder": "^25.1.8"
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "overrides": {
+    "minimatch": "^11.0.28",
+    "semver": "^7.8.6",
+    "tar": "^8.2.2"
   },
   "build": {
     "appId": "com.dukkanerp.desktop",

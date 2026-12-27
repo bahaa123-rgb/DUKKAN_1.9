@@ -53,6 +53,7 @@ jobs:
         working-directory: mobile/rep-app
         run: |
           npm ci --no-audit --no-fund
+          npm audit --audit-level=high
           node scripts/bundle-web.mjs
           npx cap add android
           mkdir -p android/app/src/main/java/com/dukkan/rep
