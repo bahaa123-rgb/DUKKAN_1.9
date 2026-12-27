@@ -12,6 +12,7 @@
     "lint": "tsc --noEmit && tsc -p tsconfig.js.json --noEmit && eslint .",
     "lint:js": "eslint .",
     "test": "node --test test/*.test.js",
+    "test:e2e": "node scripts/run-e2e.mjs",
     "check:integrations": "node scripts/check-integrations.mjs",
     "preflight:production": "node scripts/production-preflight.mjs",
     "init:env": "node scripts/init-production-env.mjs",
@@ -21,6 +22,7 @@
     "@google/genai": "^2.4.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@types/node": "^22.14.0",
     "eslint": "^10.17.0",
     "globals": "^17.15.0",
