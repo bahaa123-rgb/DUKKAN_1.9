@@ -53,6 +53,7 @@ test('POS caches catalog for offline search and queues cash sales while offline'
 
   // Go offline and verify search + offline checkout queue cleanly
   await context.setOffline(true);
+  await expect.poll(() => page.evaluate(() => window.DKSync.getState().online)).toBe(false);
   await page.locator('#sc').fill('شاي أوفلاين E2E');
   await expect(page.locator('#tiles [data-p]').first()).toBeVisible();
   await page.locator('#sc').press('ArrowDown');
