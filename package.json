@@ -16,7 +16,8 @@
     "check:integrations": "node scripts/check-integrations.mjs",
     "preflight:production": "node scripts/production-preflight.mjs",
     "init:env": "node scripts/init-production-env.mjs",
-    "audit:golive": "node scripts/go-live-audit.mjs"
+    "audit:golive": "node scripts/go-live-audit.mjs",
+    "audit:customer": "node scripts/customer-handoff.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0"

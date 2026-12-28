@@ -127,8 +127,31 @@ export function runScheduledBackup({
 const isCli = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname);
 if (isCli) {
   const wantJson = process.argv.includes('--json');
+  const configIndex = process.argv.indexOf('--config');
+  let cliConfig = {};
+  if (configIndex >= 0 && process.argv[configIndex + 1]) {
+    const configFile = path.resolve(process.argv[configIndex + 1]);
+    if (!fs.existsSync(configFile)) {
+      console.error(`[FAIL] Config file not found: ${configFile}`);
+      process.exit(1);
+    }
+    for (const line of fs.readFileSync(configFile, 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/)) {
+      const match = line.match(/^\s*([A-Z0-9_]+)\s*=(.*)$/);
+      if (match) cliConfig[match[1]] = match[2].trim();
+    }
+  }
   try {
-    const result = runScheduledBackup();
+    const configDataDir = cliConfig.DATA_DIR || process.env.DATA_DIR || 'data';
+    const defaultBackupDir = cliConfig.DATA_DIR
+      ? path.join(path.dirname(cliConfig.DATA_DIR), 'backups')
+      : 'backups-export';
+    const result = runScheduledBackup({
+      dataDir: configDataDir,
+      backupDir: cliConfig.BACKUP_DIR || process.env.BACKUP_DIR || defaultBackupDir,
+      offsiteDir: cliConfig.OFFSITE_DIR || cliConfig.BACKUP_MIRROR_DIR || process.env.OFFSITE_DIR || '',
+      retentionCount: Number(cliConfig.RETENTION_COUNT || process.env.RETENTION_COUNT || 14),
+      storageBackend: cliConfig.DUKKAN_STORAGE || process.env.DUKKAN_STORAGE,
+    });
     if (wantJson) {
       console.log(JSON.stringify(result, null, 2));
     } else {
