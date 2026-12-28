@@ -23,7 +23,7 @@ let activePort = DEFAULT_PORT;
 let dataDir = '';
 let isQuitting = false;
 let isRestartingSidecar = false;
-let desktopConfig = { lanEnabled: true };
+let desktopConfig = { lanEnabled: true, firewallPromptedPort: 0 };
 
 // Ensure only a single Dukkan ERP instance opens the SQLite database at once.
 const gotLock = app.requestSingleInstanceLock();
@@ -58,9 +58,12 @@ function loadDesktopConfig() {
   try {
     const raw = fs.readFileSync(getConfigPath(), 'utf8');
     const parsed = JSON.parse(raw);
-    desktopConfig = { lanEnabled: parsed.lanEnabled !== false };
+    desktopConfig = {
+      lanEnabled: parsed.lanEnabled !== false,
+      firewallPromptedPort: Number(parsed.firewallPromptedPort) || 0,
+    };
   } catch {
-    desktopConfig = { lanEnabled: true };
+    desktopConfig = { lanEnabled: true, firewallPromptedPort: 0 };
   }
   return desktopConfig;
 }
@@ -383,21 +386,7 @@ function refreshTrayMenu() {
     },
     ...(process.platform === 'win32' ? [{
       label: 'السماح لأجهزة المحل في جدار الحماية (Firewall)',
-      click: () => {
-        const scriptPath = app.isPackaged
-          ? path.join(process.resourcesPath, 'allow-firewall.bat')
-          : path.join(__dirname, 'scripts', 'allow-firewall.bat');
-        if (fs.existsSync(scriptPath)) {
-          shell.openPath(scriptPath).catch(() => {});
-        } else {
-          dialog.showMessageBox({
-            type: 'info',
-            title: APP_NAME,
-            message: 'أداة جدار الحماية غير موجودة',
-            detail: `يمكنك السماح بالمنفذ ${activePort} يدويًا عبر:\nnetsh advfirewall firewall add rule name="Dukkan ERP LAN (${activePort})" dir=in action=allow protocol=TCP localport=${activePort} profile=private,domain`,
-          }).catch(() => {});
-        }
-      },
+      click: allowLanInFirewall,
     }] : []),
     { label: 'فتح مجلد البيانات والنسخ الاحتياطية', click: () => { if (dataDir) shell.openPath(dataDir).catch(() => {}); } },
     { type: 'separator' },
@@ -419,6 +408,41 @@ function createTray() {
   tray.setToolTip(APP_NAME);
   refreshTrayMenu();
   tray.on('double-click', () => showMainWindow());
+}
+
+function allowLanInFirewall() {
+  const scriptPath = app.isPackaged
+    ? path.join(process.resourcesPath, 'allow-firewall.bat')
+    : path.join(__dirname, 'scripts', 'allow-firewall.bat');
+  if (!fs.existsSync(scriptPath)) {
+    dialog.showErrorBox(APP_NAME, 'أداة السماح باتصال أجهزة المحل غير موجودة.');
+    return;
+  }
+  const escapedPath = scriptPath.replace(/'/g, "''");
+  const command = `Start-Process -FilePath '${escapedPath}' -ArgumentList '${activePort}' -Verb RunAs`;
+  const child = spawn('powershell.exe', ['-NoProfile', '-Command', command], {
+    windowsHide: true,
+    stdio: 'ignore',
+  });
+  child.on('error', (err) => {
+    dialog.showErrorBox(APP_NAME, `تعذر فتح إعداد جدار الحماية:\n${err.message}`);
+  });
+}
+
+async function promptLanFirewallSetup() {
+  if (process.platform !== 'win32' || !desktopConfig.lanEnabled || desktopConfig.firewallPromptedPort === activePort) return;
+  desktopConfig.firewallPromptedPort = activePort;
+  saveDesktopConfig();
+  const { response } = await dialog.showMessageBox(mainWindow, {
+    type: 'info',
+    title: APP_NAME,
+    buttons: ['السماح الآن', 'لاحقًا'],
+    defaultId: 0,
+    cancelId: 1,
+    message: 'هل تريد توصيل كمبيوتر الكاشير بهذا الجهاز؟',
+    detail: 'اضغط «السماح الآن» للسماح بالاتصال داخل شبكة المحل الخاصة فقط. سيطلب Windows تأكيدًا مرة واحدة. لا يتم فتح النظام للإنترنت العام.',
+  });
+  if (response === 0) allowLanInFirewall();
 }
 
 function registerIpc() {
@@ -648,6 +672,7 @@ app.whenReady().then(async () => {
     registerIpc();
     createTray();
     createMainWindow();
+    await promptLanFirewallSetup();
   } catch (err) {
     closeSplashWindow();
     dialog.showErrorBox(APP_NAME, `فشل بدء تشغيل دكان ERP:\n${err?.message || err}`);

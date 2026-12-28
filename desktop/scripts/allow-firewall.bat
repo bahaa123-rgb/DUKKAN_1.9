@@ -18,15 +18,15 @@ if %errorlevel% neq 0 (
   exit /b
 )
 
-netsh advfirewall firewall delete rule name="Dukkan ERP LAN (%PORT%)" >nul 2>&1
-netsh advfirewall firewall add rule name="Dukkan ERP LAN (%PORT%)" dir=in action=allow protocol=TCP localport=%PORT% profile=private,domain
+netsh advfirewall firewall delete rule name="Dukkan ERP LAN" >nul 2>&1
+netsh advfirewall firewall add rule name="Dukkan ERP LAN" dir=in action=allow protocol=TCP localport=%PORT% profile=private,domain
 if %errorlevel% equ 0 (
   echo.
   echo [OK] Port %PORT% is now open on Private/Local network only.
   echo You can now open Dukkan ERP from any phone, tablet, or cashier PC on the same Wi-Fi.
+  timeout /t 3 >nul
 ) else (
   echo.
   echo [ERROR] Could not add firewall rule. Please run this file as Administrator.
+  pause
 )
-echo.
-pause
