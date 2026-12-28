@@ -10,6 +10,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -124,17 +125,34 @@ function resolveCloudflared() {
 }
 
 async function ensureCloudflared() {
-  const existing = resolveCloudflared();
-  if (existing) return existing;
   const dlUrl = cloudflaredDownloadUrl();
-  if (!dlUrl) {
-    throw new Error('تعذر تحميل cloudflared تلقائيًا لهذا النظام. ثبّته يدويًا أو شغّل مع --no-tunnel.');
+  const pinnedVersion = String(cfg('CLOUDFLARED_VERSION', '')).trim();
+  const pinnedSha256 = String(cfg('CLOUDFLARED_SHA256', '')).trim().toLowerCase();
+  if (!dlUrl) throw new Error('cloudflared غير متاح تلقائيًا لهذا النظام. ثبّته يدويًا أو شغّل مع --no-tunnel.');
+  if (!pinnedVersion || !/^[a-f0-9]{64}$/.test(pinnedSha256)) {
+    throw new Error('يجب تثبيت cloudflared بإصدار ثابت وبصمة SHA-256 في CLOUDFLARED_VERSION وCLOUDFLARED_SHA256، أو شغّل مع --no-tunnel.');
   }
+  const existing = resolveCloudflared();
+  if (existing) {
+    try {
+      const existingSha = crypto.createHash('sha256').update(fs.readFileSync(existing)).digest('hex');
+      if (existingSha === pinnedSha256) return existing;
+      throw new Error('بصمة cloudflared المثبتة لا تطابق الإصدار المعتمد.');
+    } catch (err) {
+      throw new Error(`تعذر اعتماد cloudflared المثبت: ${err.message}`);
+    }
+  }
+  const assetName = IS_WIN ? 'cloudflared-windows-amd64.exe' : (process.arch === 'arm64' ? 'cloudflared-linux-arm64' : 'cloudflared-linux-amd64');
+  const pinnedUrl = `https://github.com/cloudflare/cloudflared/releases/download/${pinnedVersion}/${assetName}`;
   fs.mkdirSync(TOOLS_DIR, { recursive: true });
   console.log('[2/3] جاري تحميل أداة الرابط الآمن (Cloudflare Tunnel) لمرة واحدة فقط...');
-  const res = await fetch(dlUrl, { redirect: 'follow' });
+  const res = await fetch(pinnedUrl, { redirect: 'follow' });
   if (!res.ok) throw new Error(`فشل تحميل cloudflared (HTTP ${res.status}).`);
   const buf = Buffer.from(await res.arrayBuffer());
+  const actualSha256 = crypto.createHash('sha256').update(buf).digest('hex');
+  if (actualSha256 !== pinnedSha256) {
+    throw new Error(`فشل التحقق من بصمة cloudflared. المتوقع ${pinnedSha256.slice(0, 12)}… والموجود ${actualSha256.slice(0, 12)}…`);
+  }
   const tmp = `${CF_BIN}.tmp`;
   fs.writeFileSync(tmp, buf);
   if (!IS_WIN) fs.chmodSync(tmp, 0o755);

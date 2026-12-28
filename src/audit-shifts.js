@@ -137,8 +137,13 @@ export function calculateShiftBreakdown(data, shift) {
   };
 
   for (const sale of data.sales || []) {
-    const t = Date.parse(sale.at) || 0;
-    if (t < fromTime || t > toTime) continue;
+    if (sale.refunded) {
+      const refundTime = Date.parse(sale.refundedAt) || 0;
+      if (refundTime < fromTime || refundTime > toTime) continue;
+    } else {
+      const t = Date.parse(sale.at) || 0;
+      if (t < fromTime || t > toTime) continue;
+    }
     const tot = Number(sale.total) || 0;
     const m = String(sale.method || 'cash');
     if (sale.refunded) {
@@ -208,8 +213,10 @@ export function calculateShiftExpectedCash(data, shift) {
   let cashExpenses = 0;
 
   for (const sale of data.sales || []) {
-    const t = Date.parse(sale.at) || 0;
-    if (t < fromTime || t > toTime) continue;
+    const transactionTime = sale.refunded
+      ? (Date.parse(sale.refundedAt) || 0)
+      : (Date.parse(sale.at) || 0);
+    if (transactionTime < fromTime || transactionTime > toTime) continue;
     let cashSlice = 0;
     if (Array.isArray(sale.payments) && sale.payments.length > 0) {
       for (const pm of sale.payments) if (pm.method === 'cash') cashSlice += Number(pm.amount) || 0;

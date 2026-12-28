@@ -10,6 +10,16 @@ export function isPrivateAddress(input) {
   let a = String(input || '').toLowerCase().replace(/^\[|\]$/g, '');
   const mapped = a.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
   if (mapped) a = mapped[1];
+  const hexMapped = a.match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
+  if (hexMapped) {
+    const hi = parseInt(hexMapped[1], 16);
+    const lo = parseInt(hexMapped[2], 16);
+    const p1 = (hi >> 8) & 255;
+    const p2 = hi & 255;
+    const p3 = (lo >> 8) & 255;
+    const p4 = lo & 255;
+    a = `${p1}.${p2}.${p3}.${p4}`;
+  }
   if (net.isIPv4(a)) {
     const [p, q] = a.split('.').map(Number);
     return p === 0 || p === 10 || p === 127 || (p === 100 && q >= 64 && q <= 127) || (p === 169 && q === 254)
@@ -49,6 +59,37 @@ export function postJson(rawUrl, payload, { allowLocal = false, timeoutMs = 8000
     const req = lib.request(u, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'content-length': body.length },
+      timeout: timeoutMs,
+      lookup(hostname, options, cb) {
+        dns.lookup(hostname, options, (err, address, family) => {
+          if (err) return cb(err, '', 0);
+          const list = Array.isArray(address) ? address : [{ address, family }];
+          if (!allowLocal && list.some((x) => isPrivateAddress(x.address))) {
+            return cb(Object.assign(new Error('blocked address'), { code: 'EBLOCKED' }), '', 0);
+          }
+          return cb(null, address, family);
+        });
+      },
+    }, (res) => {
+      res.resume();
+      res.on('end', () => resolve(res.statusCode));
+    });
+    req.on('timeout', () => req.destroy(Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' })));
+    req.on('error', reject);
+    req.end(body);
+  });
+}
+
+export function postRawJson(rawUrl, rawBody, headers = {}, { allowLocal = false, timeoutMs = 8000 } = {}) {
+  return new Promise((resolve, reject) => {
+    let u;
+    try { u = new URL(rawUrl); } catch (e) { return reject(e); }
+    if (!isSafePublicUrl(rawUrl, { allowLocal })) return reject(Object.assign(new Error('blocked url'), { code: 'EBLOCKED' }));
+    const body = Buffer.isBuffer(rawBody) ? rawBody : Buffer.from(String(rawBody || ''), 'utf8');
+    const lib = u.protocol === 'https:' ? https : http;
+    const req = lib.request(u, {
+      method: 'POST',
+      headers: { ...headers, 'content-length': body.length },
       timeout: timeoutMs,
       lookup(hostname, options, cb) {
         dns.lookup(hostname, options, (err, address, family) => {

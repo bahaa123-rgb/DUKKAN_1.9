@@ -34,7 +34,19 @@ else
   # Standalone (non-Docker) offline consistent backup
   echo "[backup] Running standalone verified backup..."
   DATA_DIR="${DATA_DIR:-$APP_DIR/data}" BACKUP_DIR="$BACKUP_DIR" \
-    node "$APP_DIR/scripts/scheduled-backup.mjs"
+    node "$APP_DIR/scripts/scheduled-backup.mjs" --json > "$BACKUP_DIR/last-backup.json"
+  BACKUP_PREFIX="$(node -e "const fs=require('fs'); try { const r=JSON.parse(fs.readFileSync(process.argv[1],'utf8')); process.stdout.write(r.prefix||''); } catch {}" "$BACKUP_DIR/last-backup.json")"
+  if [ -n "$BACKUP_PREFIX" ]; then
+    TMP_STAGE="$(mktemp -d)"
+    trap 'rm -rf "$TMP_STAGE"' EXIT
+    for ext in json db sha256; do
+      if [ -f "$BACKUP_DIR/$BACKUP_PREFIX.$ext" ]; then cp "$BACKUP_DIR/$BACKUP_PREFIX.$ext" "$TMP_STAGE/"; fi
+    done
+    tar -czf "$ARCHIVE" -C "$TMP_STAGE" .
+  else
+    echo "[backup] ERROR: standalone backup did not return a valid backup prefix."
+    exit 1
+  fi
 fi
 
 # Prune local archives older than KEEP_DAYS

@@ -27,6 +27,7 @@ import {
   upsertBatch,
   consumeBatchFEFO,
   getExpiringBatches,
+  restoreBatchesFEFO,
 } from '../src/units-batches.js';
 import {
   ensureWarehouses,
@@ -37,6 +38,7 @@ import {
   receiveTransfer,
   rejectTransfer,
 } from '../src/warehouses.js';
+import { createParty, recordPartyPayment } from '../src/erp-parties.js';
 
 function makeData() {
   return {
@@ -85,6 +87,58 @@ test('enterprise: audit logs and shift cash flow', () => {
   const closed = closedRes?.shift || closedRes;
   assert.ok(closed);
   assert.equal(findOpenShift(data), null);
+});
+
+test('enterprise: supplier payment reduces payable instead of increasing it', () => {
+  const data = makeData();
+  data.accounts = [
+    { id: 'acc-1010', code: '1010', name: 'Cash', type: 'asset', normalSide: 'debit', balance: 1000 },
+    { id: 'acc-2010', code: '2010', name: 'Accounts Payable', type: 'liability', normalSide: 'credit', balance: 100 },
+  ];
+  const supplier = createParty(data, { name: 'مورد اختباري', type: 'supplier', openingBalance: 100 }, 'owner');
+  const payment = recordPartyPayment(data, { partyId: supplier.id, amount: 50, direction: 'out', method: 'cash', actor: 'owner' });
+  assert.equal(payment.balanceAfter, 50);
+  assert.equal(data.accounts.find((a) => a.code === '2010').balance, 50);
+});
+
+test('enterprise: customer opening balance posts a balanced opening journal', () => {
+  const data = makeData();
+  data.accounts = [
+    { id: 'acc-1120', code: '1120', name: 'Accounts Receivable', type: 'asset', normalSide: 'debit', balance: 0 },
+    { id: 'acc-2010', code: '2010', name: 'Accounts Payable', type: 'liability', normalSide: 'credit', balance: 0 },
+    { id: 'acc-3010', code: '3010', name: 'Owner Equity', type: 'equity', normalSide: 'credit', balance: 0 },
+  ];
+  const party = createParty(data, { name: 'عميل افتتاحي', type: 'customer', openingBalance: 100 }, 'owner');
+  assert.equal(party.openingBalance, 100);
+  assert.equal(data.accounts.find((a) => a.code === '1120').balance, 100);
+  assert.equal(data.accounts.find((a) => a.code === '3010').balance, 100);
+  assert.equal(data.journalEntries[0].totalDebit, data.journalEntries[0].totalCredit);
+});
+
+test('enterprise: FEFO allocations are restored by refund and refunds use refund time', () => {
+  const data = makeData();
+  ensureUnitsAndBatches(data);
+  data.batches = [
+    { id: 'batch-a', productId: 'p1', batchNo: 'A', expiryDate: '2027-01-01', warehouseId: 'wh-main', qty: 10 },
+  ];
+  const consumed = consumeBatchFEFO(data, { productId: 'p1', qty: 3, warehouseId: 'wh-main' }).consumed;
+  assert.equal(data.batches[0].qty, 7);
+  restoreBatchesFEFO(data, consumed);
+  assert.equal(data.batches[0].qty, 10);
+
+  ensureAuditAndShifts(data);
+  const opened = openShift(data, { openingCash: 100, actor: 'owner' }).shift;
+  data.sales = [{
+    id: 'refund-test',
+    no: 1,
+    at: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
+    refundedAt: new Date().toISOString(),
+    refunded: true,
+    method: 'cash',
+    total: 25,
+    payments: [{ method: 'cash', amount: 25 }],
+  }];
+  assert.equal(calculateShiftExpectedCash(data, opened), 75);
 });
 
 test('enterprise: cash expenses reduce shift cash and unexplained variance is blocked', () => {

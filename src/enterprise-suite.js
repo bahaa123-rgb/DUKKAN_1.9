@@ -7,6 +7,7 @@
 import crypto from 'node:crypto';
 import { send, readJson } from './http.js';
 import { isSafePublicUrl } from './net-safety.js';
+import { postRawJson } from './net-safety.js';
 import { RateLimiter } from './auth.js';
 import { encryptBackupPayload, decryptBackupPayload, encryptSecret, decryptSecret } from './secrets-vault.js';
 import { recordAudit, verifyAuditChain } from './audit-shifts.js';
@@ -55,7 +56,8 @@ export function createEnterpriseSuite({ data, env = process.env, fetchImpl = glo
 
   async function deliverWebhook(hook, event, payload, { isRetry = false } = {}) {
     ensureEnterpriseState(data);
-    if (!isSafePublicUrl(hook.url, { allowLocal: allowLocalHook })) {
+    const hookUrl = (() => { try { return new URL(hook.url); } catch { return null; } })();
+    if (!isSafePublicUrl(hook.url, { allowLocal: allowLocalHook }) || (!allowLocalHook && hookUrl?.protocol !== 'https:')) {
       const rec = {
         id: crypto.randomUUID(), webhookId: hook.id, event, status: 'failed', httpStatus: 0,
         latencyMs: 0, error: 'الرابط غير مسموح به أمنيًا (SSRF guard)', payload, at: new Date().toISOString(), isRetry,
@@ -72,22 +74,17 @@ export function createEnterpriseSuite({ data, env = process.env, fetchImpl = glo
     const t0 = Date.now();
     let rec;
     try {
-      const res = await fetchImpl(hook.url, {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          'x-dukkan-event': event,
-          'x-dukkan-timestamp': ts,
-          'x-dukkan-signature': `t=${ts},v1=${sig}`,
-        },
-        body: rawBody,
-        signal: AbortSignal.timeout(10_000),
-      });
+      const status = await postRawJson(hook.url, rawBody, {
+        'content-type': 'application/json',
+        'x-dukkan-event': event,
+        'x-dukkan-timestamp': ts,
+        'x-dukkan-signature': `t=${ts},v1=${sig}`,
+      }, { allowLocal: allowLocalHook, timeoutMs: 10_000 });
       rec = {
         id: crypto.randomUUID(), webhookId: hook.id, event,
-        status: res.ok ? 'delivered' : 'failed',
-        httpStatus: res.status, latencyMs: Date.now() - t0,
-        error: res.ok ? '' : `HTTP ${res.status}`,
+        status: status >= 200 && status < 300 ? 'delivered' : 'failed',
+        httpStatus: status, latencyMs: Date.now() - t0,
+        error: status >= 200 && status < 300 ? '' : `HTTP ${status}`,
         payload, at: new Date().toISOString(), isRetry,
       };
     } catch (e) {
@@ -446,7 +443,9 @@ export function createEnterpriseSuite({ data, env = process.env, fetchImpl = glo
       const name = clean(b.name, 80);
       const targetUrl = String(b.url || '').trim();
       if (!name || !targetUrl) return send(res, 400, { error: 'الاسم ورابط Webhook مطلوبان.' });
-      if (!isSafePublicUrl(targetUrl, { allowLocal: allowLocalHook })) {
+      let parsedUrl = null;
+      try { parsedUrl = new URL(targetUrl); } catch { parsedUrl = null; }
+      if (!isSafePublicUrl(targetUrl, { allowLocal: allowLocalHook }) || (!allowLocalHook && parsedUrl?.protocol !== 'https:')) {
         return send(res, 400, { error: 'رابط Webhook غير صالح أو يشير إلى عنوان داخلي محظور.' });
       }
       const events = (Array.isArray(b.events) ? b.events : ['sale.created']).filter((e) => e === '*' || WEBHOOK_EVENTS.includes(e));

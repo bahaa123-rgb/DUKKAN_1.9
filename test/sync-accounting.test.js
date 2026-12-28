@@ -199,12 +199,26 @@ test('sync sales, split/credit, stock-move, opening stock reconcile books health
               paid: 50,
             },
           },
+          {
+            id: '10000000-0000-4000-8000-000000000007',
+            deviceId: DEVICE_ID,
+            sequence: 7,
+            entity: 'sale',
+            operation: 'create',
+            entityId: 'sync-sale-underpaid',
+            createdAt: nowIso,
+            payload: {
+              items: [{ productId: prodId, qty: 1, price: 100 }],
+              method: 'cash',
+              paid: 50,
+            },
+          },
         ],
       },
     });
     assert.equal(syncRes2.status, 200);
     assert.equal(syncRes2.body.appliedCount, 3);
-    assert.equal(syncRes2.body.queuedCount, 2);
+    assert.equal(syncRes2.body.queuedCount, 3);
 
     // Invalid events MUST NOT have mutated stock of prodId (7 - 1 adjust - 1 split sale = 5)
     const prodList2 = await call('/api/products', { jar: owner });

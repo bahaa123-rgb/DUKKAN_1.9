@@ -148,6 +148,15 @@ export function consumeBatchFEFO(data, { productId, qty = 0, warehouseId = null 
   return { consumed, remainingUnallocated: needed };
 }
 
+export function restoreBatchesFEFO(data, allocations = []) {
+  ensureUnitsAndBatches(data);
+  for (const allocation of allocations) {
+    const batch = (data.batches || []).find((b) => b.id === allocation.batchId);
+    if (batch) batch.qty = r3((Number(batch.qty) || 0) + (Number(allocation.qty) || 0));
+  }
+  return true;
+}
+
 export function getExpiringBatches(data, daysAhead = 30) {
   ensureUnitsAndBatches(data);
   const days = Math.max(0, Math.min(3650, Number(daysAhead) || 30));

@@ -139,6 +139,12 @@ export function createPosEngine({ data, clean, normDigits, save, product, move, 
       change = method === 'cash' ? round2(paid - t.total) : 0;
     }
     const partyRec = prep.partyId ? data.parties.find((x) => x.id === prep.partyId) : null;
+    const snapshot = JSON.stringify(data);
+    const restoreSnapshot = () => {
+      const saved = JSON.parse(snapshot);
+      for (const key of Object.keys(data)) delete data[key];
+      Object.assign(data, saved);
+    };
     const sale = {
       id: crypto.randomUUID(),
       no: s.nextSale++,
@@ -160,7 +166,16 @@ export function createPosEngine({ data, clean, normDigits, save, product, move, 
       ...(opts.orderNo ? { orderNo: opts.orderNo } : {}),
     };
     ensureSaleToken(sale);
-    if (lines.some((l) => l.bundleId)) sale.stockDeductions = deductions;
+    try {
+      // Post accounting before inventory/customer mutations. Any failure below
+      // is still recoverable through the snapshot guard.
+      books.postSale(sale, by);
+    } catch (err) {
+      restoreSnapshot();
+      return { error: err?.message || 'تعذر ترحيل الحسابات للفاتورة', code: 'accounting' };
+    }
+    try {
+      if (lines.some((l) => l.bundleId)) sale.stockDeductions = deductions;
     if (couponObj) couponObj.usedCount = Number(couponObj.usedCount || 0) + 1;
 
     const reqWhId = clean(b.warehouseId || '', 80);
@@ -213,8 +228,12 @@ export function createPosEngine({ data, clean, normDigits, save, product, move, 
       }
     }
     data.sales.push(sale);
-    books.postSale(sale, by);
-    save();
+    try {
+      save();
+    } catch (err) {
+      restoreSnapshot();
+      throw err;
+    }
     if (typeof onSaleCreated === 'function') {
       try { onSaleCreated(sale); } catch { /* non-blocking */ }
     }
@@ -232,6 +251,10 @@ export function createPosEngine({ data, clean, normDigits, save, product, move, 
         { event: 'order.paid', order: { no: `POS-${sale.no}`, total: sale.total, customer: { name: sale.customer }, items: lines.map((l) => ({ name: l.name, price: l.price, qty: l.qty })) } },
         { allowLocal: Boolean(allowLocalWebhook) },
       ).catch(() => {});
+    }
+    } catch (err) {
+      restoreSnapshot();
+      return { error: err?.message || 'تعذر إتمام الفاتورة', code: 'sale' };
     }
     return { sale, receiptUrl: `/receipt?t=${encodeURIComponent(sale.receiptToken)}` };
   }

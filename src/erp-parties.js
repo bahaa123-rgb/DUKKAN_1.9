@@ -38,10 +38,55 @@ function createParty(data, payload, actor = "parties") {
     email: payload.email ? String(payload.email) : "",
     creditLimit,
     balance: openingBalance,
+    openingBalance,
     active: payload.active !== false,
     createdAt: new Date().toISOString()
   };
   data.parties.push(party);
+  if (openingBalance !== 0) {
+    if (!Array.isArray(data.accounts) || !data.accounts.length) {
+      data.accounts = [
+        { code: "1010", name: "Cash & Bank", type: "asset", normalSide: "debit", id: "acc-1010", balance: 0 },
+        { code: "1020", name: "Bank, Wallet & Card", type: "asset", normalSide: "debit", id: "acc-1020", balance: 0 },
+        { code: "1120", name: "Accounts Receivable", type: "asset", normalSide: "debit", id: "acc-1120", balance: 0 },
+        { code: "2010", name: "Accounts Payable", type: "liability", normalSide: "credit", id: "acc-2010", balance: 0 },
+        { code: "3010", name: "Owner Equity", type: "equity", normalSide: "credit", id: "acc-3010", balance: 0 }
+      ];
+    }
+    const ar = data.accounts.find((a) => a.code === "1120");
+    const ap = data.accounts.find((a) => a.code === "2010");
+    const equity = data.accounts.find((a) => a.code === "3010");
+    const subAccount = type === "supplier" ? ap : ar;
+    if (subAccount && equity) {
+      const abs = round2(Math.abs(openingBalance));
+      const partyDebit = openingBalance > 0;
+      const lines = type === "supplier"
+        ? (partyDebit
+          ? [{ accountId: equity.id, accountCode: equity.code, accountName: equity.name, debit: abs, credit: 0, memo: "Opening supplier balance" }, { accountId: subAccount.id, accountCode: subAccount.code, accountName: subAccount.name, debit: 0, credit: abs, memo: "Opening supplier balance" }]
+          : [{ accountId: subAccount.id, accountCode: subAccount.code, accountName: subAccount.name, debit: abs, credit: 0, memo: "Opening supplier balance" }, { accountId: equity.id, accountCode: equity.code, accountName: equity.name, debit: 0, credit: abs, memo: "Opening supplier balance" }])
+        : (partyDebit
+          ? [{ accountId: subAccount.id, accountCode: subAccount.code, accountName: subAccount.name, debit: abs, credit: 0, memo: "Opening customer balance" }, { accountId: equity.id, accountCode: equity.code, accountName: equity.name, debit: 0, credit: abs, memo: "Opening customer balance" }]
+          : [{ accountId: equity.id, accountCode: equity.code, accountName: equity.name, debit: abs, credit: 0, memo: "Opening customer balance" }, { accountId: subAccount.id, accountCode: subAccount.code, accountName: subAccount.name, debit: 0, credit: abs, memo: "Opening customer balance" }]);
+      if (!Array.isArray(data.journalEntries)) data.journalEntries = [];
+      data.journalEntries.push({
+        id: crypto.randomUUID(),
+        no: data.journalEntries.length + 1,
+        date: party.createdAt,
+        refType: "party_opening",
+        refId: party.id,
+        description: `Opening balance - ${party.name}`,
+        lines,
+        totalDebit: abs,
+        totalCredit: abs,
+        postedBy: actor,
+        createdAt: party.createdAt
+      });
+      for (const ln of lines) {
+        const acc = data.accounts.find((a) => a.code === ln.accountCode);
+        if (acc) acc.balance = round2(num(acc.balance, 0) + (acc.normalSide === "debit" ? ln.debit - ln.credit : ln.credit - ln.debit));
+      }
+    }
+  }
   logPartyAudit(data, actor, "party.create", "party", party.id, { name: party.name, type: party.type, balance: party.balance });
   return party;
 }
@@ -61,7 +106,10 @@ function recordPartyPayment(data, { partyId, amount, direction = "in", method = 
     throw err;
   }
   const dir = direction === "out" ? "out" : "in";
-  const delta = dir === "in" ? -amt : amt;
+  const isSupplier = party.type === "supplier";
+  const delta = isSupplier
+    ? (dir === "out" ? -amt : amt)
+    : (dir === "in" ? -amt : amt);
   party.balance = round2(num(party.balance, 0) + delta);
 
   const payment = {
@@ -84,19 +132,28 @@ function recordPartyPayment(data, { partyId, amount, direction = "in", method = 
     const bankAcc = data.accounts.find((a) => a.code === "1020");
     const arAcc = data.accounts.find((a) => a.code === "1120");
     const apAcc = data.accounts.find((a) => a.code === "2010");
+    const controlAcc = isSupplier ? apAcc : arAcc;
     const receivingAcc = String(method || "cash").toLowerCase() === "cash" ? cashAcc : (bankAcc || cashAcc);
-    if (receivingAcc && (arAcc || apAcc)) {
-      const lines = dir === "in" && arAcc
-        ? [
+    if (receivingAcc && controlAcc) {
+      const lines = isSupplier
+        ? (dir === "out"
+          ? [
+              { accountId: controlAcc.id, accountCode: controlAcc.code, accountName: controlAcc.name, debit: amt, credit: 0, memo: note || "Supplier settlement" },
+              { accountId: receivingAcc.id, accountCode: receivingAcc.code, accountName: receivingAcc.name, debit: 0, credit: amt, memo: note || "Payment to supplier" }
+            ]
+          : [
+              { accountId: receivingAcc.id, accountCode: receivingAcc.code, accountName: receivingAcc.name, debit: amt, credit: 0, memo: note || "Supplier credit receipt" },
+              { accountId: controlAcc.id, accountCode: controlAcc.code, accountName: controlAcc.name, debit: 0, credit: amt, memo: note || "Supplier credit settlement" }
+            ])
+        : (dir === "in"
+          ? [
             { accountId: receivingAcc.id, accountCode: receivingAcc.code, accountName: receivingAcc.name, debit: amt, credit: 0, memo: note || "Receipt from party" },
-            { accountId: arAcc.id, accountCode: arAcc.code, accountName: arAcc.name, debit: 0, credit: amt, memo: note || "AR settlement" }
+            { accountId: controlAcc.id, accountCode: controlAcc.code, accountName: controlAcc.name, debit: 0, credit: amt, memo: note || "AR settlement" }
           ]
-        : apAcc
-        ? [
-            { accountId: apAcc.id, accountCode: apAcc.code, accountName: apAcc.name, debit: amt, credit: 0, memo: note || "AP settlement" },
+          : [
+            { accountId: controlAcc.id, accountCode: controlAcc.code, accountName: controlAcc.name, debit: amt, credit: 0, memo: note || "AR reversal" },
             { accountId: receivingAcc.id, accountCode: receivingAcc.code, accountName: receivingAcc.name, debit: 0, credit: amt, memo: note || "Payment to party" }
-          ]
-        : null;
+          ]);
       if (lines) {
         for (const ln of lines) {
           const acc = data.accounts.find((a) => a.code === ln.accountCode);
@@ -140,14 +197,32 @@ function getPartyStatement(data, partyId) {
     throw err;
   }
   const entries = [];
+  if (round2(num(party.openingBalance, party.balance || 0)) !== 0) {
+    entries.push({
+      date: party.createdAt || "",
+      kind: "opening",
+      refId: party.id,
+      amount: round2(num(party.openingBalance, party.balance || 0))
+    });
+  }
   for (const s of data.sales) {
     if (s.customerId === party.id || s.partyId === party.id) {
-      entries.push({ date: s.createdAt || s.date || "", kind: "sale", refId: s.id, amount: round2(num(s.total ?? s.grandTotal, 0)) });
+      entries.push({
+        date: s.createdAt || s.date || s.at || "",
+        kind: s.refunded ? "sale_refund" : "sale",
+        refId: s.id,
+        amount: s.refunded ? -round2(num(s.total ?? s.grandTotal, 0)) : round2(num(s.total ?? s.grandTotal, 0))
+      });
     }
   }
   for (const p of data.purchases) {
     if (p.supplierId === party.id || p.partyId === party.id) {
       entries.push({ date: p.createdAt || p.date || "", kind: "purchase", refId: p.id, amount: round2(num(p.total ?? p.grandTotal, 0)) });
+    }
+  }
+  for (const r of data.purchaseReturns || []) {
+    if (r.supplierId === party.id || r.partyId === party.id) {
+      entries.push({ date: r.createdAt || r.date || "", kind: "purchase_return", refId: r.id, amount: -round2(num(r.total ?? r.grandTotal, 0)) });
     }
   }
   for (const pay of data.partyPayments) {
@@ -156,6 +231,20 @@ function getPartyStatement(data, partyId) {
     }
   }
   entries.sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  let runningBalance = round2(num(party.openingBalance, 0));
+  for (const entry of entries) {
+    if (entry.kind === "opening") continue;
+    if (party.type === "supplier") {
+      if (entry.kind === "payment_out") runningBalance = round2(runningBalance - entry.amount);
+      else if (entry.kind === "payment_in") runningBalance = round2(runningBalance + entry.amount);
+      else if (entry.kind === "purchase") runningBalance = round2(runningBalance + entry.amount);
+      else if (entry.kind === "purchase_return") runningBalance = round2(runningBalance + entry.amount);
+      else runningBalance = round2(runningBalance + entry.amount);
+    } else {
+      runningBalance = round2(runningBalance + (entry.kind === "payment_in" ? -entry.amount : entry.amount));
+    }
+    entry.runningBalance = runningBalance;
+  }
   const creditLimit = round2(num(party.creditLimit, 0));
   const currentBalance = round2(num(party.balance, 0));
   return {

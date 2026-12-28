@@ -41,7 +41,12 @@ export function createFleetAgent({
   const publicKeyPem = String(env.HQ_PUBLIC_KEY_PEM || '').trim();
   const intervalMs = Math.max(15_000, Number(env.HQ_HEARTBEAT_INTERVAL_MS || DEFAULT_INTERVAL_MS));
 
-  const configured = Boolean(serverUrl && token && isSafePublicUrl(serverUrl, { allowLocal }));
+  let hqUrlProtocol = '';
+  try { hqUrlProtocol = new URL(serverUrl).protocol; } catch { hqUrlProtocol = ''; }
+  const configured = Boolean(
+    serverUrl && token && isSafePublicUrl(serverUrl, { allowLocal })
+    && (hqUrlProtocol === 'https:' || (allowLocal && hqUrlProtocol === 'http:'))
+  );
   const pendingErrors = new Map(); // fp -> { level, source, message, route, count }
   let pendingAcks = [];
   let latencySum = 0;

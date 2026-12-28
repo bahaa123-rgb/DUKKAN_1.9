@@ -14,6 +14,7 @@ import {
   recordRepLocationPing, startRepShift, endRepShift, triggerRepSos,
 } from './rep-security.js';
 import { normalizeSku, findSkuConflict, nextAutoSku } from './sku.js';
+import { consumeBatchFEFO } from './units-batches.js';
 
 const r2 = round2;
 const r3 = round3;
@@ -424,6 +425,12 @@ export function applySyncEvent(data, event, opts = {}) {
       }
     } else {
       const tendered = pl.paid !== undefined && Number.isFinite(Number(pl.paid)) ? r2(pl.paid) : total;
+      if (method === 'cash' && tendered < total - 0.009) {
+        return { status: 'pending_review', reason: `الدفع النقدي أقل من الإجمالي: ${tendered} < ${total}` };
+      }
+      if (method !== 'cash' && method !== 'credit' && Math.abs(tendered - total) > 0.009) {
+        return { status: 'pending_review', reason: `مبلغ الدفع (${tendered}) لا يساوي إجمالي الفاتورة (${total})` };
+      }
       paid = tendered;
       change = method === 'cash' ? Math.max(0, r2(tendered - total)) : 0;
       const party = resolveCustomerParty(data, pl);
@@ -434,9 +441,14 @@ export function applySyncEvent(data, event, opts = {}) {
     }
 
     data.settings ||= {};
+    const syncSnapshot = JSON.stringify(data);
+    const restoreSyncSnapshot = () => {
+      const saved = JSON.parse(syncSnapshot);
+      for (const key of Object.keys(data)) delete data[key];
+      Object.assign(data, saved);
+    };
     const no = Number(data.settings.nextNo) || 1001;
     data.settings.nextNo = no + 1;
-    const at = event.createdAt || nowIso;
     const requestedWhId = clean(pl.warehouseId || opts.warehouseId || '', 80);
     let activeWh = null;
     if (requestedWhId) {
@@ -444,6 +456,30 @@ export function applySyncEvent(data, event, opts = {}) {
       activeWh = (data.warehouses || []).find((w) => w.id === requestedWhId && w.active !== false) || null;
     }
 
+    const at = event.createdAt || nowIso;
+    const shift = findShiftForSync(data, actor, at);
+    const sale = {
+      id: data.sales.some((s) => s.id === (event.entityId || event.id)) ? crypto.randomUUID() : (event.entityId || event.id || crypto.randomUUID()),
+      no, at, items, subtotal, discount, tax, total, method,
+      ...(payments ? { payments } : {}),
+      ...(activeWh ? { warehouseId: activeWh.id } : {}),
+      paid, change, creditAmount, partyId, customer: customerName,
+      shiftId: shift?.id || null, by: actor, clientId: event.id,
+      syncEntityId: event.entityId,
+      receiptToken: crypto.randomBytes(12).toString('base64url'),
+      batches: [],
+      refunded: false,
+      refundedAt: null,
+    };
+    try {
+      if (books) books.postSale(sale, actor);
+    } catch (err) {
+      restoreSyncSnapshot();
+      return { status: 'pending_review', reason: err?.message || 'تعذر ترحيل فاتورة المزامنة محاسبيًا' };
+    }
+
+    try {
+    const batchAllocations = [];
     for (const l of items) {
       if (l._prod) {
         if (activeWh) {
@@ -458,27 +494,22 @@ export function applySyncEvent(data, event, opts = {}) {
           type: 'sale', qty: r3(-l.qty), after: l._prod.stock, cost: l.cost,
           ref: `#${no}`, by: actor, at,
         });
+        const fefo = consumeBatchFEFO(data, { productId: l._prod.id, qty: l.qty, warehouseId: activeWh?.id || requestedWhId || null });
+        if (fefo.consumed?.length) batchAllocations.push({ productId: l._prod.id, consumed: fefo.consumed });
       }
       delete l._prod;
     }
 
-    const shift = findShiftForSync(data, actor, at);
-    const sale = {
-      id: data.sales.some((s) => s.id === (event.entityId || event.id)) ? crypto.randomUUID() : (event.entityId || event.id || crypto.randomUUID()),
-      no, at, items, subtotal, discount, tax, total, method,
-      ...(payments ? { payments } : {}),
-      ...(activeWh ? { warehouseId: activeWh.id } : {}),
-      paid, change, creditAmount, partyId, customer: customerName,
-      shiftId: shift?.id || null, by: actor, clientId: event.id,
-      syncEntityId: event.entityId,
-      receiptToken: crypto.randomBytes(12).toString('base64url'),
-    };
+    if (batchAllocations.length) sale.batches = batchAllocations;
     data.sales.unshift(sale);
-    if (books) books.postSale(sale, actor);
     recordAudit(data, {
       action: 'sync.sale.apply', entity: 'sale', entityId: sale.id, actor,
       after: { no: sale.no, total: sale.total, method: sale.method, shiftId: sale.shiftId, partyId: sale.partyId, warehouseId: sale.warehouseId || null },
     });
+    } catch (err) {
+      restoreSyncSnapshot();
+      return { status: 'pending_review', reason: err?.message || 'تعذر إتمام فاتورة المزامنة' };
+    }
     return { status: 'applied' };
   }
 

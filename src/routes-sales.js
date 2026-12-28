@@ -8,6 +8,7 @@ import { recordAudit } from './audit-shifts.js';
 import { round2, round3, multiplyToMinor, fromMinor, sumMoney, computeItemsCost, PIASTER_SCALE } from './money.js';
 import { getEffectivePrice, decorateProductPricing, getSaleMethodAmount, METHOD_LABELS_AR } from './growth-suite.js';
 import { normalizeSku, skuKey, findSkuConflict, findBarcodeConflict, nextAutoSku, autoAssignMissingSkus } from './sku.js';
+import { restoreBatchesFEFO } from './units-batches.js';
 
 export function parseCsv(text) {
   const rows = [];
@@ -646,21 +647,41 @@ export function createSalesCatalogHandlers(ctx) {
       const b = await readJson(req);
       const reason = clean(b.reason, 200);
       if (!reason) return send(res, 400, { error: 'Refund reason is required' });
-      const toRestore = Array.isArray(x.stockDeductions) ? x.stockDeductions : x.items;
-      for (const l of toRestore) {
-        const pr = product(l.productId);
-        if (pr) move(pr, 'return', l.qty, { cost: l.cost, ref: String(x.no), by: req.actor, warehouseId: x.warehouseId || '' });
+      const snapshot = JSON.stringify(data);
+      const restoreSnapshot = () => {
+        const saved = JSON.parse(snapshot);
+        for (const key of Object.keys(data)) delete data[key];
+        Object.assign(data, saved);
+      };
+      try {
+        // Accounting is posted first so an accounting failure cannot leave inventory changed.
+        books.postRefund(x, req.actor);
+      } catch (err) {
+        restoreSnapshot();
+        return send(res, 400, { error: err?.message || 'تعذر ترحيل مرتجع البيع' });
       }
-      x.refunded = true;
-      x.refundedAt = new Date().toISOString();
-      x.refundReason = reason;
-      x.refundedBy = req.actor;
+      try {
+        const toRestore = Array.isArray(x.stockDeductions) ? x.stockDeductions : x.items;
+        for (const l of toRestore) {
+          const pr = product(l.productId);
+          if (pr) move(pr, 'return', l.qty, { cost: l.cost, ref: String(x.no), by: req.actor, warehouseId: x.warehouseId || '' });
+        }
+        for (const allocation of Array.isArray(x.batches) ? x.batches : []) {
+          restoreBatchesFEFO(data, allocation.consumed || []);
+        }
+        x.refunded = true;
+        x.refundedAt = new Date().toISOString();
+        x.refundReason = reason;
+        x.refundedBy = req.actor;
+      } catch (err) {
+        restoreSnapshot();
+        return send(res, 400, { error: err?.message || 'تعذر إتمام المرتجع' });
+      }
       if (x.partyId && (x.pointsEarned || x.pointsRedeemed)) {
         const pt = data.parties.find((q) => q.id === x.partyId);
         if (pt) pt.points = Math.max(0, Math.floor(Number(pt.points) || 0) - (x.pointsEarned || 0) + (x.pointsRedeemed || 0));
       }
       recordAudit(data, { action: 'sale.refund', entity: 'sale', entityId: x.id, actor: req.actor, before: { refunded: false }, after: { refunded: true, refundedAt: x.refundedAt, total: x.total } });
-      books.postRefund(x, req.actor);
       notify.event.refund(x, req.actor);
       save();
       if (typeof onSaleRefunded === 'function') {
