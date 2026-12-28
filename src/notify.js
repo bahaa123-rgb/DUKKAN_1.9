@@ -4,11 +4,12 @@ import crypto from 'node:crypto';
 import { normalizeWhatsAppRecipient, buildWhatsAppTextPayload } from './whatsapp.js';
 import { summary, forecast, anomalies, actions, claudeAsk, snapshot } from './insights.js';
 import { round2 as r2 } from './money.js';
+import { dayIn, hourIn } from './day.js';
 const DAY = 864e5;
-const cairoFmt = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hour12: false, weekday: 'short' });
 const cairo = (d = Date.now()) => {
-  const p = Object.fromEntries(cairoFmt.formatToParts(new Date(d)).map((x) => [x.type, x.value]));
-  return { day: `${p.year}-${p.month}-${p.day}`, hour: Number(p.hour) % 24, month: `${p.year}-${p.month}`, wd: p.weekday };
+  const day = dayIn('Africa/Cairo', d);
+  const weekday = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(`${day}T12:00:00Z`).getUTCDay()];
+  return { day, hour: hourIn('Africa/Cairo', d), month: day.slice(0, 7), wd: weekday };
 };
 const dayShift = (n, from = Date.now()) => cairo(from - n * DAY).day;
 export const DEFAULTS = { ownerPhone: '', managerPhone: '', mode: 'link', token: '', phoneId: '', apiVersion: 'v21.0', templateName: '', templateLang: 'ar', claudeKey: '', claudeModel: 'claude-sonnet-5-5', aiSummary: false, hour: 9, weeklyDay: 'Fri', events: { instant: true, stock: true, daily: true, weekly: true, monthly: true, orders: true, anomaly: true, debts: true, expiry: true }, bigDiscountPct: 20 };

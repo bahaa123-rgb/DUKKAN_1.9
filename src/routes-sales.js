@@ -295,7 +295,9 @@ export function createSalesCatalogHandlers(ctx) {
     return send(res, 200, { created, updated, skipped });
   }
 
-  const byName = new Intl.Collator();
+  const byName = typeof Intl !== 'undefined' && typeof Intl.Collator === 'function'
+    ? new Intl.Collator()
+    : { compare: (a, b) => { const left = String(a).toLowerCase(), right = String(b).toLowerCase(); return left < right ? -1 : left > right ? 1 : 0; } };
   // Used only to rank products, so a few seconds of staleness after a refund is acceptable.
   let soldMemo = { key: '', at: 0, map: new Map() };
   function soldLast30Days() {
