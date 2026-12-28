@@ -165,7 +165,10 @@
     $$('[data-rp]', main).forEach((b) => (b.onclick = () => printReceipt(r.sales.find((x) => x.no === Number(b.dataset.rp)))));
     $$('[data-rf]', main).forEach((b) => (b.onclick = async () => {
       if (!(await confirmDialog(t('refundQ'), { danger: true, okText: t('refund') }))) return;
-      try { await api(`/api/sales/${b.dataset.rf}/refund`, { method: 'POST', body: {} }); toast(t('saved')); pSales(main, r.day); } catch (err) { toast(err.message); }
+      const reason = await DK.promptDialog('اكتب سبب المرتجع بوضوح:', '', { title: 'اعتماد المرتجع' });
+      if (reason === null) return;
+      if (!String(reason || '').trim()) { toast('سبب المرتجع مطلوب'); return; }
+      try { await api(`/api/sales/${b.dataset.rf}/refund`, { method: 'POST', body: { reason: String(reason).trim() } }); toast(t('saved')); pSales(main, r.day); } catch (err) { toast(err.message); }
     }));
   }
 

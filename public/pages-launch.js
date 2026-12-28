@@ -70,7 +70,7 @@
       </div>
       <label class="field">النقدية الفعلية بعد الجرد<input name="cash" type="number" min="0" step="any" value="${esc(br.expectedCash)}" required inputmode="decimal"></label>
       <div class="notice small" id="varPreview">الفرق: <b class="num">0</b></div>
-      <label class="field">ملاحظة الإغلاق (اختياري)<input name="note" maxlength="200" placeholder="سبب أي عجز أو زيادة إن وجدت"></label>
+      <label class="field">ملاحظة الإغلاق <span id="noteReq">اختياري عند المطابقة</span><input name="note" maxlength="200" placeholder="سبب أي عجز أو زيادة إن وجدت"></label>
       <div class="err" id="cshe"></div>
       <div class="row"><button class="btn primary" type="submit">تأكيد إغلاق الوردية</button><span class="spacer"></span><button class="btn" type="button" data-close>إلغاء</button></div>
     </form>`);
@@ -81,6 +81,8 @@
       const box = $('#varPreview', d);
       box.className = 'notice small ' + (v === 0 ? 'good' : v < 0 ? 'bad' : 'warn');
       box.innerHTML = v === 0 ? 'الدرج مطابق تمامًا — لا يوجد فرق.' : `الفرق (الفعلي − المتوقع): <b class="num">${v > 0 ? '+' : ''}${num(v)}</b>`;
+      form.note.required = v !== 0;
+      $('#noteReq', d).textContent = v === 0 ? 'اختياري عند المطابقة' : 'مطلوب عند وجود فرق';
     };
     form.cash.oninput = updateVar;
     updateVar();

@@ -205,6 +205,7 @@ export function calculateShiftExpectedCash(data, shift) {
   }
   let cashSales = 0;
   let cashRefunds = 0;
+  let cashExpenses = 0;
 
   for (const sale of data.sales || []) {
     const t = Date.parse(sale.at) || 0;
@@ -221,7 +222,13 @@ export function calculateShiftExpectedCash(data, shift) {
     if (sale.refunded) cashRefunds += cashSlice;
     else cashSales += cashSlice;
   }
-  return r2((Number(shift.openingCash) || 0) + cashSales - cashRefunds);
+  for (const exp of data.expenses || []) {
+    if (exp.voided) continue;
+    const t = Date.parse(exp.at || exp.date || '') || 0;
+    if (t < fromTime || t > toTime) continue;
+    if ((exp.method || 'cash') === 'cash') cashExpenses += Number(exp.amount) || 0;
+  }
+  return r2((Number(shift.openingCash) || 0) + cashSales - cashRefunds - cashExpenses);
 }
 
 export function closeShift(data, { shiftId = null, closingCash = 0, note = '', actor = 'owner' }) {
@@ -241,6 +248,10 @@ export function closeShift(data, { shiftId = null, closingCash = 0, note = '', a
   const before = { ...shift };
   const expectedCash = calculateShiftExpectedCash(data, shift);
   const variance = r2(counted - expectedCash);
+  const cleanNote = String(note || '').trim().slice(0, 200);
+  if (Math.abs(variance) > 0.009 && !cleanNote) {
+    return { error: 'Variance requires a closing reason' };
+  }
 
   shift.status = 'closed';
   shift.closedBy = actor;
@@ -248,7 +259,7 @@ export function closeShift(data, { shiftId = null, closingCash = 0, note = '', a
   shift.closingCash = counted;
   shift.expectedCash = expectedCash;
   shift.variance = variance;
-  shift.closeNote = String(note || '').trim().slice(0, 200);
+  shift.closeNote = cleanNote;
 
   recordAudit(data, {
     action: 'shift.close',

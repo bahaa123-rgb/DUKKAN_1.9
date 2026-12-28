@@ -643,6 +643,9 @@ export function createSalesCatalogHandlers(ctx) {
       const x = data.sales.find((y) => y.no === Number(m[1]));
       if (!x) return send(res, 404, { error: 'Not found' });
       if (x.refunded) return send(res, 409, { error: 'Already returned' });
+      const b = await readJson(req);
+      const reason = clean(b.reason, 200);
+      if (!reason) return send(res, 400, { error: 'Refund reason is required' });
       const toRestore = Array.isArray(x.stockDeductions) ? x.stockDeductions : x.items;
       for (const l of toRestore) {
         const pr = product(l.productId);
@@ -650,6 +653,8 @@ export function createSalesCatalogHandlers(ctx) {
       }
       x.refunded = true;
       x.refundedAt = new Date().toISOString();
+      x.refundReason = reason;
+      x.refundedBy = req.actor;
       if (x.partyId && (x.pointsEarned || x.pointsRedeemed)) {
         const pt = data.parties.find((q) => q.id === x.partyId);
         if (pt) pt.points = Math.max(0, Math.floor(Number(pt.points) || 0) - (x.pointsEarned || 0) + (x.pointsRedeemed || 0));

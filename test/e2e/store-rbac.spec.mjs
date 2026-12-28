@@ -136,6 +136,8 @@ test('owner can record a credit sale and refund it from sales history', async ({
   await refundBtn.click();
 
   await page.locator('#cfOk').click();
+  await page.locator('#prIn').fill('إرجاع منتج معيب للاختبار');
+  await page.locator('#prOk').click();
   await expect(page.locator(`button[data-rf="${sale.no}"]`)).toHaveCount(0);
   await expect(page.locator('tr', { has: page.getByRole('cell', { name: String(sale.no), exact: true }) })).toContainText('اترجعت');
 });

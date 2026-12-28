@@ -5,6 +5,7 @@ const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
 
 const DEFAULT_ACCOUNTS = [
   { code: "1010", name: "Cash & Bank", type: "asset", normalSide: "debit" },
+  { code: "1020", name: "Bank, Wallet & Card", type: "asset", normalSide: "debit" },
   { code: "1120", name: "Accounts Receivable", type: "asset", normalSide: "debit" },
   { code: "1140", name: "Inventory", type: "asset", normalSide: "debit" },
   { code: "2010", name: "Accounts Payable", type: "liability", normalSide: "credit" },

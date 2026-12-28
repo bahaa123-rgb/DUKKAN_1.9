@@ -153,7 +153,7 @@ test('E2E journey: barcode lookup, sale, idempotent replay, digital receipt, ref
     assert.match(receipt.text, /html/i);
 
     // Refund restores stock cleanly
-    const ref = await req(`${base}/api/sales/${s1.json.sale.no}/refund`, { method: 'POST', headers: { cookie }, body: {} });
+    const ref = await req(`${base}/api/sales/${s1.json.sale.no}/refund`, { method: 'POST', headers: { cookie }, body: { reason: 'اختبار مرتجع معتمد' } });
     assert.equal(ref.status, 200);
     afterSale = await req(`${base}/api/products`, { headers: { cookie } });
     assert.equal(afterSale.json.products.find((p) => p.id === pid).stock, 10);

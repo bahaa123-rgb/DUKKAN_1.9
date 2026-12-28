@@ -81,18 +81,20 @@ function recordPartyPayment(data, { partyId, amount, direction = "in", method = 
 
   if (Array.isArray(data.accounts) && data.accounts.length) {
     const cashAcc = data.accounts.find((a) => a.code === "1010");
+    const bankAcc = data.accounts.find((a) => a.code === "1020");
     const arAcc = data.accounts.find((a) => a.code === "1120");
     const apAcc = data.accounts.find((a) => a.code === "2010");
-    if (cashAcc && (arAcc || apAcc)) {
+    const receivingAcc = String(method || "cash").toLowerCase() === "cash" ? cashAcc : (bankAcc || cashAcc);
+    if (receivingAcc && (arAcc || apAcc)) {
       const lines = dir === "in" && arAcc
         ? [
-            { accountId: cashAcc.id, accountCode: cashAcc.code, accountName: cashAcc.name, debit: amt, credit: 0, memo: note || "Receipt from party" },
+            { accountId: receivingAcc.id, accountCode: receivingAcc.code, accountName: receivingAcc.name, debit: amt, credit: 0, memo: note || "Receipt from party" },
             { accountId: arAcc.id, accountCode: arAcc.code, accountName: arAcc.name, debit: 0, credit: amt, memo: note || "AR settlement" }
           ]
         : apAcc
         ? [
             { accountId: apAcc.id, accountCode: apAcc.code, accountName: apAcc.name, debit: amt, credit: 0, memo: note || "AP settlement" },
-            { accountId: cashAcc.id, accountCode: cashAcc.code, accountName: cashAcc.name, debit: 0, credit: amt, memo: note || "Payment to party" }
+            { accountId: receivingAcc.id, accountCode: receivingAcc.code, accountName: receivingAcc.name, debit: 0, credit: amt, memo: note || "Payment to party" }
           ]
         : null;
       if (lines) {

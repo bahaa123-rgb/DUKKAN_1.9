@@ -122,7 +122,7 @@ test('coupons, bundles, POS stock deduction, refund restoration, and digital rec
   assert.ok(rStats.body.recent.some((x) => x.comment === 'خدمة ممتازة' && x.stars === 5));
 
   // Refund restores component stock (p1: 19->20, p2: 8->10)
-  const ref = await call(`/api/sales/${saleRes.body.sale.no}/refund`, { method: 'POST', jar: owner, body: {} });
+  const ref = await call(`/api/sales/${saleRes.body.sale.no}/refund`, { method: 'POST', jar: owner, body: { reason: 'اختبار مرتجع معتمد' } });
   assert.equal(ref.status, 200);
   assert.equal(app.data.products.find((x) => x.id === p1.id).stock, 20);
   assert.equal(app.data.products.find((x) => x.id === p2.id).stock, 10);

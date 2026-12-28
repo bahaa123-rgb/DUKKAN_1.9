@@ -93,7 +93,7 @@ test('tax added on top; receive stock updates average cost; stock count; low sto
 
 test('returns, reports, online orders reduce stock, permissions', async () => {
   assert.equal((await call('/api/sales/1/refund', { method: 'POST', jar: staff, body: {} })).status, 403);
-  await call('/api/sales/1/refund', { method: 'POST', jar: owner, body: {} });
+  await call('/api/sales/1/refund', { method: 'POST', jar: owner, body: { reason: 'اختبار مرتجع معتمد' } });
   assert.equal(app.data.products.find((p) => p.id === tea.id).stock, 20);
   assert.equal((await call('/api/sales/1/refund', { method: 'POST', jar: owner, body: {} })).status, 409);
   const o = await call('/api/overview', { jar: owner });

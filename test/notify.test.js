@@ -45,7 +45,7 @@ test('alerts: link mode keeps messages pending, API mode sends, failures are rec
   // a below-cost sale triggers its own alert, and refunds too
   const sale = (await call('/api/sales', { method: 'POST', jar: owner, body: { items: [{ productId: pr.id, qty: 1 }], discount: 45, method: 'cash' } })).body.sale;
   assert.ok((await inbox()).some((n) => n.kind === 'below-cost'));
-  await call(`/api/sales/${sale.no}/refund`, { method: 'POST', jar: owner, body: {} });
+  await call(`/api/sales/${sale.no}/refund`, { method: 'POST', jar: owner, body: { reason: 'اختبار مرتجع معتمد' } });
   assert.ok((await inbox()).some((n) => n.kind === 'refund'));
   assert.equal((await call('/api/notify/inbox', { jar: 'x=1' })).status, 401);
 });

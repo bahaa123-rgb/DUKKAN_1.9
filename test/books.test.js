@@ -47,7 +47,7 @@ test('books: cash sale splits VAT and COGS; refund reverses it', async () => {
   await assertHealthy('after cash sale');
   const card = (await call('/api/sales', { method: 'POST', jar: staff, body: { items: [{ productId: tea.id, qty: 1 }], method: 'card' } })).body.sale;
   assert.equal(acct('1020'), 57);
-  const ref = await call(`/api/sales/${card.no}/refund`, { method: 'POST', jar: owner, body: {} });
+  const ref = await call(`/api/sales/${card.no}/refund`, { method: 'POST', jar: owner, body: { reason: 'اختبار مرتجع معتمد' } });
   assert.equal(ref.status, 200);
   assert.equal(acct('1020'), 0); assert.equal(acct('2150'), 28); assert.equal(acct('4020'), 50);
   assert.equal(app.data.products.find((p) => p.id === tea.id).stock, 20);

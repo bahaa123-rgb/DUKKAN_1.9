@@ -87,6 +87,27 @@ test('enterprise: audit logs and shift cash flow', () => {
   assert.equal(findOpenShift(data), null);
 });
 
+test('enterprise: cash expenses reduce shift cash and unexplained variance is blocked', () => {
+  const data = makeData();
+  ensureAuditAndShifts(data);
+  data.expenses = [{
+    id: 'exp-cash-1',
+    amount: 25,
+    method: 'cash',
+    at: new Date().toISOString(),
+  }];
+
+  const opened = openShift(data, { openingCash: 100, actor: 'owner' }).shift;
+  assert.equal(calculateShiftExpectedCash(data, opened), 75);
+
+  const blocked = closeShift(data, { shiftId: opened.id, closingCash: 50, note: '', actor: 'owner' });
+  assert.equal(blocked.error, 'Variance requires a closing reason');
+
+  const closed = closeShift(data, { shiftId: opened.id, closingCash: 50, note: 'اختلاف ناتج عن مصاريف غير مسجلة', actor: 'owner' }).shift;
+  assert.equal(closed.variance, -25);
+  assert.equal(closed.closeNote, 'اختلاف ناتج عن مصاريف غير مسجلة');
+});
+
 test('enterprise: multi-warehouse creation, transfer, receive, and reject', () => {
   const data = makeData();
   const mainRes = ensureWarehouses(data, 'ar');

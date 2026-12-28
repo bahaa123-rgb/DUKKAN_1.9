@@ -156,7 +156,7 @@ test('loyalty: earn, redeem as discount, refund reverses; books stay healthy', a
     assert.equal(q.redeemPoints, 20); assert.equal(q.redeemValue, 10); assert.equal(q.total, 90);
     const s2 = (await t.call('/api/sales', { method: 'POST', body: { items: [{ productId: p.id, qty: 1 }], method: 'cash', partyId: c.id, redeemPoints: 20 } })).json.sale;
     assert.equal(s2.total, 90); assert.equal(s2.pointsRedeemed, 20); assert.equal(s2.pointsEarned, 9); assert.equal(await pts(), 9);
-    assert.equal((await t.call(`/api/sales/${s2.no}/refund`, { method: 'POST', body: {} })).status, 200);
+    assert.equal((await t.call(`/api/sales/${s2.no}/refund`, { method: 'POST', body: { reason: 'اختبار مرتجع معتمد' } })).status, 200);
     assert.equal(await pts(), 20, 'refund gives back redeemed points and removes earned ones');
     const nopts = (await t.call('/api/quote', { method: 'POST', body: { items: [{ productId: p.id, qty: 1 }], redeemPoints: 5 } })).json;
     assert.equal(nopts.total, 100, 'no customer, no redemption');
