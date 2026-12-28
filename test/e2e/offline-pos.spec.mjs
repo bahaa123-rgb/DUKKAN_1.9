@@ -62,11 +62,10 @@ test('POS caches catalog for offline search and queues cash sales while offline'
   await page.keyboard.press('F7');
   await page.locator('#pay').click();
 
+  await expect.poll(() => page.evaluate(() => Number(window.DKSync?.getState?.().pendingCount || 0))).toBeGreaterThanOrEqual(1);
+
   // Cart should clear after offline queueing
   await expect(page.locator('#pay')).toBeDisabled();
-
-  const pendingCount = await page.evaluate(() => Number(window.DKSync?.getState?.().pendingCount || 0));
-  expect(pendingCount).toBeGreaterThanOrEqual(1);
 
   await context.setOffline(false);
 });
