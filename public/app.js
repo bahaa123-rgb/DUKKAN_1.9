@@ -292,6 +292,7 @@
     { g: 'الذكاء والسحابة', items: [['assistant', 'المساعد الذكي', 'chat'], ['notify', 'التنبيهات والواتساب', 'phone'], ['cloud', 'السحابة والتجربة السريعة', 'shield']] },
     { g: 'النظام', items: [['launch', 'تجهيز المحل', 'shield'], ['receipts', 'مصمم الفواتير والإيصالات', 'print'], ['hardware', 'اختبار الطابعات والميزان', 'gear'], ['settings', 'الإعدادات', 'gear'], ['team', 'الموظفون والصلاحيات', 'users'], ['system', 'النسخ الاحتياطي والترخيص', 'shield'], ['help', 'المساعدة', 'chat'], ['restaurant', 'المطعم والكافيه', 'chef']] },
   ];
+  const PRIMARY_OWNER_PAGES = ['home', 'pos', 'sales', 'products', 'customers', 'purchases', 'expenses', 'accounting', 'audit', 'settings', 'team', 'system', 'help'];
   const PAGE_PERMS = { pos: ['sell'], reps: ['reps'], rep: ['rep_sell'], orders: ['sell'], dispatch: ['sell'], sales: ['sell', 'reports', 'refund'], promotions: ['sell'], flyer: ['sell', 'products'], po: ['purchases'], campaigns: ['crm'], cloud: ['audit'], products: ['sell', 'products', 'stock', 'cost'], expiry: ['stock', 'products'], purchases: ['purchases'], warehouses: ['warehouses'], customers: ['sell', 'customers', 'collect'], suppliers: ['purchases'], expenses: ['expenses'], accounting: ['accounting'], command: ['reports', 'accounting'], taxpack: ['accounting'], eta: ['accounting'], receipts: ['sell'], hardware: ['sell', 'stock'], report: ['reports', 'cost'], profit: ['cost'], deals: ['crm'], quotes: ['crm'], audit: ['audit'], floor: ['restaurant'], kitchen: ['kitchen', 'restaurant'] };
   const RESTAURANT_ONLY = ['restaurant', 'floor', 'kitchen'];
   const isFoodBusiness = () => ['restaurant', 'cafe'].includes(B?.businessType);
@@ -308,7 +309,7 @@
     const savedTheme = get('dk_theme');
     if (savedTheme === 'dark' || savedTheme === 'light') document.documentElement.setAttribute('data-theme', savedTheme);
     const nav = NAV.map((s) => {
-      const items = s.items.filter((i) => pages().includes(i[0]));
+      const items = s.items.filter((i) => pages().includes(i[0]) && (!owner() || PRIMARY_OWNER_PAGES.includes(i[0])));
       return items.length ? `${s.g ? `<div class="grp">${s.g}</div>` : ''}${items.map((i) => `<a class="nav" href="#${i[0]}" data-page="${i[0]}" title="${esc(i[1])}">${icon(i[2])}<span>${i[1]}</span></a>`).join('')}` : '';
     }).join('');
     const tabs = (owner() ? (isFoodBusiness() ? ['home', 'floor', 'kitchen', 'pos'] : ['home', 'pos', 'orders', 'products']) : ['home', 'floor', 'kitchen', 'pos', 'orders', 'sales', 'products', 'customers', 'purchases', 'expenses', 'accounting'].filter((x) => pages().includes(x)).slice(0, 4)).map((p) => { const l = label(p); return `<a class="nav" href="#${p}" data-page="${p}">${icon(l[2])}<span>${l[1].replace(' والولاء', '').replace('فواتير ', '')}</span></a>`; }).join('');

@@ -321,6 +321,7 @@ tfoot td { font-weight: 800; background: var(--surface-2); }
 .brand img { width: 30px; height: 30px; flex: none; }
 .brand-mark { width: 32px; height: 32px; border-radius: 9px; background: var(--accent); color: #fff; display: grid; place-items: center; font-weight: 800; font-size: 1rem; flex: none; }
 .rail .grp { font-size: 0.7rem; font-weight: 700; color: var(--muted); padding: 12px 10px 4px; white-space: nowrap; }
+.rail .grp { display: none; }
 .nav {
   display: flex;
   align-items: center;
@@ -342,6 +343,7 @@ tfoot td { font-weight: 800; background: var(--surface-2); }
   text-overflow: ellipsis;
   transition: background 0.12s, color 0.12s;
 }
+.rail > .nav { min-height: 38px; padding-block: 6px; }
 .nav:hover { background: var(--surface-3); }
 .nav[aria-current="page"] { background: var(--accent-soft); color: var(--accent-strong); }
 .rail-foot { margin-top: auto; padding-top: 10px; border-top: 1px solid var(--line); display: grid; gap: 3px; }

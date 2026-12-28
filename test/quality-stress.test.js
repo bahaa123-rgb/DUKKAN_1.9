@@ -264,6 +264,46 @@ test('input validation rejects bad quantities/discounts and CSV exports neutrali
   });
 });
 
+test('100 concurrent health requests and 50 concurrent distinct sales stay stable', async () => {
+  await withServer(async ({ base, cookie }) => {
+    const created = await jsonReq(base, '/api/products', 'POST', {
+      name: 'منتج اختبار الضغط',
+      sku: 'LOAD-100',
+      barcode: '6229990000059',
+      price: 10,
+      cost: 4,
+      stock: 50,
+    }, { cookie });
+    assert.ok([200, 201].includes(created.status));
+    const product = created.json?.product || created.json;
+
+    const healthStarted = Date.now();
+    const healthResults = await Promise.all(Array.from({ length: 100 }, () =>
+      jsonReq(base, '/health'),
+    ));
+    const healthElapsed = Date.now() - healthStarted;
+    assert.ok(healthResults.every((r) => r.status === 200));
+    assert.ok(healthElapsed < 3000, `100 health requests took ${healthElapsed}ms`);
+
+    const saleStarted = Date.now();
+    const saleResults = await Promise.all(Array.from({ length: 50 }, (_, idx) =>
+      jsonReq(base, '/api/sales', 'POST', {
+        items: [{ productId: product.id, qty: 1 }],
+        method: 'cash',
+        paid: 10,
+        clientId: `pressure-${idx}`,
+      }, { cookie }),
+    ));
+    const saleElapsed = Date.now() - saleStarted;
+    assert.equal(saleResults.filter((r) => r.status === 200).length, 50);
+    assert.ok(saleElapsed < 5000, `50 concurrent sales took ${saleElapsed}ms`);
+
+    const productRes = await jsonReq(base, '/api/products', 'GET', null, { cookie });
+    const updated = productRes.json.products.find((p) => p.id === product.id);
+    assert.equal(updated.stock, 0);
+  });
+});
+
 test('1,000-product catalog responds quickly with gzip and HEAD /pos-ui.js returns empty body', async () => {
   await withServer(async ({ base, cookie, data }) => {
     for (let i = 0; i < 1000; i++) {
